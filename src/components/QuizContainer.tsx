@@ -13,9 +13,10 @@ interface QuizContainerProps {
   category: Category;
   level: Level;
   onExit: () => void;
+  onAnswer: (correct: boolean) => void;
 }
 
-export default function QuizContainer({ category, level, onExit }: QuizContainerProps) {
+export default function QuizContainer({ category, level, onExit, onAnswer }: QuizContainerProps) {
   const load = useCallback((signal: AbortSignal) => getQuestions(category, level, signal), [category, level]);
   const [legacyNotice, setLegacyNotice] = useState(hasLegacyQuestionHistory);
 
@@ -34,17 +35,18 @@ export default function QuizContainer({ category, level, onExit }: QuizContainer
   return (
     <CatalogRound mode="questions" empty="Nenhuma pergunta publicada para este filtro" load={load} onExit={onExit}>
       {(items, resetItems, reload) => (
-        <QuizRound items={items} resetItems={resetItems} onExit={onExit} onRestart={reload} />
+        <QuizRound items={items} resetItems={resetItems} onExit={onExit} onRestart={reload} onAnswer={onAnswer} />
       )}
     </CatalogRound>
   );
 }
 
-function QuizRound({ items, resetItems, onExit, onRestart }: {
+function QuizRound({ items, resetItems, onExit, onRestart, onAnswer }: {
   items: PublicQuestion[];
   resetItems: PublicQuestion[];
   onExit: () => void;
   onRestart: () => void;
+  onAnswer: (correct: boolean) => void;
 }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [score, setScore] = useState(0);
@@ -53,8 +55,12 @@ function QuizRound({ items, resetItems, onExit, onRestart }: {
   const [error, setError] = useState<{ message: string; changed: boolean }>();
   const [checking, setChecking] = useState(false);
   const request = useRef<AbortController>();
+  const content = useRef<HTMLElement>(null);
 
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    content.current?.querySelector<HTMLElement>('[data-question-title]')?.focus();
+  }, [currentIndex]);
 
   const currentQuestion = items[currentIndex];
   if (!currentQuestion) {
@@ -67,18 +73,21 @@ function QuizRound({ items, resetItems, onExit, onRestart }: {
     request.current = controller;
     setChecking(true);
     setError(undefined);
+    let result: QuestionFeedback;
     try {
-      const result = await checkQuestion(currentQuestion, selectedAnswer, controller.signal);
+      result = await checkQuestion(currentQuestion, selectedAnswer, controller.signal);
       if (controller.signal.aborted) return;
-      setFeedback(result);
-      if (result.correct) setScore(value => value + 10);
-      recordProgress('questions', currentQuestion.id, currentIndex === 0 ? resetItems : []);
     } catch (reason) {
       if (!controller.signal.aborted) setError({ message: errorText(reason), changed: isContentChanged(reason) });
+      return;
     } finally {
       request.current = undefined;
       if (!controller.signal.aborted) setChecking(false);
     }
+    setFeedback(result);
+    if (result.correct) setScore(value => value + 10);
+    recordProgress('questions', currentQuestion.id, currentIndex === 0 ? resetItems : []);
+    onAnswer(result.correct);
   };
 
   const next = () => {
@@ -111,7 +120,7 @@ function QuizRound({ items, resetItems, onExit, onRestart }: {
         </div>
       </header>
       <ProgressBar current={currentIndex + 1} total={items.length} label="Progresso do quiz" />
-      <main>
+      <main ref={content}>
         <QuestionCard question={currentQuestion} questionNumber={currentIndex + 1} totalQuestions={items.length} />
         <div className={styles.optionsGrid} role="group" aria-label="Alternativas">
           {currentQuestion.options.map((option, index) => (
@@ -128,7 +137,7 @@ function QuizRound({ items, resetItems, onExit, onRestart }: {
           ))}
         </div>
         {feedback && (
-          <div className={styles.explanation} role="status">
+          <div className={feedback.correct ? styles.explanation : `${styles.explanation} ${styles.negative}`} role="status">
             <strong>{feedback.correct ? 'Resposta correta. ' : 'Resposta incorreta. '}</strong>{feedback.explanation}
           </div>
         )}

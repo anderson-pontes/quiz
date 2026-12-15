@@ -1,159 +1,60 @@
-import React, { useState } from 'react';
-import styles from '../styles/HomeScreen.module.css';
-import { BiblicalCross, MusicalClef, BiblicalBook, MusicalNote, StarOfDavid, Dove, Harp, MusicSheet, Rainbow } from './Illustrations';
-import { categories, difficulties, type Category, type Level } from '../lib/database.types';
+import { useState, type FormEvent } from 'react';
+import { difficulties, type Category, type Level } from '../lib/database.types';
+import PlayCard from './PlayCard';
+import styles from '../styles/Play.module.css';
+
+const levels: Level[] = [...difficulties, 'Mistas'];
 
 interface HomeScreenProps {
+  initialCategory?: Category;
+  initialLevel?: Level;
   onStartQuiz: (category: Category, level: Level) => void;
   onBackToWelcome: () => void;
 }
 
-const HomeScreen: React.FC<HomeScreenProps> = ({
-  onStartQuiz,
-  onBackToWelcome,
-}) => {
-  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
-  const [selectedLevel, setSelectedLevel] = useState<Level | null>(null);
+export default function HomeScreen({ initialCategory, initialLevel, onStartQuiz, onBackToWelcome }: HomeScreenProps) {
+  const [category, setCategory] = useState(initialCategory);
+  const [level, setLevel] = useState(initialLevel);
 
-  const levels: Level[] = [...difficulties, 'Mistas'];
-
-  const handleStartQuiz = () => {
-    if (selectedCategory && selectedLevel) {
-      onStartQuiz(selectedCategory, selectedLevel);
-    }
-  };
+  function start(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (category && level) onStartQuiz(category, level);
+  }
 
   return (
-    <div className={styles.homeContainer}>
-      {/* Elementos decorativos de fundo */}
-      <div className={styles.backgroundDecorations}>
-        <StarOfDavid 
-          color="#F59E0B" 
-          size={40} 
-          className={styles.bgDecoration1}
-        />
-        <Dove 
-          color="#06B6D4" 
-          size={35} 
-          className={styles.bgDecoration2}
-        />
-        <Harp 
-          color="#F59E0B" 
-          size={30} 
-          className={styles.bgDecoration3}
-        />
-        <MusicSheet 
-          color="#06B6D4" 
-          size={32} 
-          className={styles.bgDecoration4}
-        />
-        <Rainbow 
-          color="#06B6D4" 
-          size={28} 
-          className={styles.bgDecoration5}
-        />
-        <MusicalNote 
-          color="#F59E0B" 
-          size={25} 
-          className={styles.bgDecoration6}
-        />
-        <BiblicalCross 
-          color="#06B6D4" 
-          size={30} 
-          className={styles.bgDecoration7}
-        />
-        <MusicalClef 
-          color="#F59E0B" 
-          size={35} 
-          className={styles.bgDecoration8}
-        />
-      </div>
-
-      <div className={styles.header}>
-        <div className={styles.headerDecorations}>
-          <BiblicalCross 
-            color="#F59E0B" 
-            size={32} 
-            className={styles.headerIconLeft}
-            animated={true}
-          />
-          <MusicalClef 
-            color="#06B6D4" 
-            size={32} 
-            className={styles.headerIconRight}
-            animated={true}
-          />
+    <main className={styles.selection}>
+      <button className={styles.back} type="button" onClick={onBackToWelcome}>← Voltar para o início</button>
+      <h1 data-screen-title tabIndex={-1}>Prepare seu quiz</h1>
+      <form className={styles.setup} onSubmit={start}>
+        <fieldset>
+          <legend>Selecione a categoria</legend>
+          <div className={styles.cardGrid}>
+            <PlayCard art="noah" title="Bíblia" selected={category === 'Bíblia'} onClick={() => setCategory('Bíblia')}>
+              Histórias e personagens
+            </PlayCard>
+            <PlayCard art="instruments" title="Música" selected={category === 'Música'} onClick={() => setCategory('Música')}>
+              Notas, instrumentos e teoria
+            </PlayCard>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Selecione o nível</legend>
+          <div className={styles.levels}>
+            {levels.map(option => (
+              <label key={option} className={styles.level}>
+                <input type="radio" name="difficulty" checked={level === option} onChange={() => setLevel(option)} />
+                <span>{option}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className={styles.setupFooter}>
+          <p>{category && level ? `${category} · ${level}` : 'Escolha o tema e o nível para começar.'}</p>
+          <button className={styles.primary} disabled={!category || !level}>
+            Iniciar quiz <span aria-hidden="true">→</span>
+          </button>
         </div>
-        <h1 className={styles.title}>2º Encontro Musical e Bíblico CCB</h1>
-        <p className={styles.subtitle}>Organização: Centro Novo e Santa Luzia do Paruá</p>
-      </div>
-
-      <div className={styles.selectionSection}>
-        <h2 className={styles.sectionTitle}>Selecione a Categoria</h2>
-        <div className={styles.optionsGrid}>
-          {categories.map((category) => (
-            <button
-              key={category}
-              className={`${styles.selectionBtn} ${selectedCategory === category ? styles.selected : ''} ${category === 'Música' ? styles.musicCategory : ''}`}
-              onClick={() => setSelectedCategory(category)}
-              aria-pressed={selectedCategory === category}
-            >
-              <span className={styles.buttonContent}>
-                {category === 'Bíblia' ? (
-                  <BiblicalBook 
-                    color={selectedCategory === category ? '#F59E0B' : '#F1F5F9'} 
-                    size={20} 
-                    className={styles.categoryIcon}
-                  />
-                ) : (
-                  <MusicalNote 
-                    color={selectedCategory === category ? '#06B6D4' : '#F1F5F9'} 
-                    size={20} 
-                    className={styles.categoryIcon}
-                  />
-                )}
-                <span>{category}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className={styles.selectionSection}>
-        <h2 className={styles.sectionTitle}>Selecione o Nível</h2>
-        <div className={styles.optionsGrid}>
-          {levels.map((level) => (
-            <button
-              key={level}
-              className={`${styles.selectionBtn} ${selectedLevel === level ? styles.selected : ''}`}
-              onClick={() => setSelectedLevel(level)}
-              aria-pressed={selectedLevel === level}
-            >
-              {level}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className={styles.actionsContainer}>
-        <button
-          className={styles.backBtn}
-          onClick={onBackToWelcome}
-        >
-          Voltar para Home
-        </button>
-        <button
-          className={styles.startBtn}
-          onClick={handleStartQuiz}
-          disabled={!selectedCategory || !selectedLevel}
-        >
-          Iniciar Quiz
-        </button>
-      </div>
-
-      
-    </div>
+      </form>
+    </main>
   );
-};
-
-export default HomeScreen;
+}

@@ -1,232 +1,122 @@
-import React, { useEffect, useRef, useState } from 'react';
-import styles from '../styles/BackgroundMusic.module.css';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import musicFile from '../assets/public/Super Mario Bros (NES) Music - Overworld Theme.mp3';
+import styles from '../styles/BackgroundMusic.module.css';
 
-interface BackgroundMusicProps {
-  autoPlay?: boolean;
-  volume?: number;
-  showControls?: boolean;
+function loadVolume() {
+  try {
+    const stored = localStorage.getItem('backgroundMusicVolume');
+    const volume = stored === null ? 0.3 : Number(stored);
+    return Number.isFinite(volume) && volume >= 0 && volume <= 1 ? volume : 0.3;
+  } catch {
+    return 0.3;
+  }
 }
 
-const BackgroundMusic: React.FC<BackgroundMusicProps> = ({
-  autoPlay = true,
-  volume = 0.3,
-  showControls = true
-}) => {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isEnabled, setIsEnabled] = useState(() => {
-    const saved = localStorage.getItem('backgroundMusicEnabled');
-    return saved !== null ? saved === 'true' : true;
-  });
-  const [currentVolume, setCurrentVolume] = useState(() => {
-    const saved = localStorage.getItem('backgroundMusicVolume');
-    return saved ? parseFloat(saved) : volume;
-  });
+export interface QuizSoundControl {
+  playAnswer: (correct: boolean) => void;
+}
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const userInteractedRef = useRef<boolean>(false);
-  const interactionListenersAddedRef = useRef<boolean>(false);
+const correctNotes = [523.25, 659.25, 783.99];
+const incorrectNotes = [329.63, 261.63];
 
-  // Inicializa o elemento de áudio
-  const initAudio = () => {
-    if (!audioRef.current) {
-      const audio = new Audio(musicFile);
-      audio.loop = true;
-      audio.volume = currentVolume;
-      audio.preload = 'auto';
-      
-      // Event listeners para sincronizar estado
-      audio.addEventListener('play', () => setIsPlaying(true));
-      audio.addEventListener('pause', () => setIsPlaying(false));
-      audio.addEventListener('ended', () => setIsPlaying(false));
-      
-      audioRef.current = audio;
-    }
-  };
+const BackgroundMusic = forwardRef<QuizSoundControl>(function BackgroundMusic(_props, control) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const effects = useRef<{ context: AudioContext; output: GainNode }>();
+  const [playing, setPlaying] = useState(false);
+  const [volume, setVolume] = useState(loadVolume);
+  const [error, setError] = useState(false);
 
-  const startMusic = async () => {
-    if (!isEnabled || isPlaying || !audioRef.current) return;
-    
-    try {
-      await audioRef.current.play();
-      setIsPlaying(true);
-    } catch (error) {
-      console.error('Erro ao iniciar música:', error);
-      setIsPlaying(false);
-    }
-  };
+  useEffect(() => () => {
+    const engine = effects.current;
+    effects.current = undefined;
+    if (engine) void engine.context.close().catch(() => {});
+  }, []);
 
-  const stopMusic = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      setIsPlaying(false);
-    }
-  };
+  useImperativeHandle(control, () => ({
+    playAnswer(correct) {
+      const engine = effects.current;
+      if (!engine || engine.context.state !== 'running' || audio.current?.paused !== false || volume === 0) return;
 
-  const toggleMusic = async () => {
-    // Garante que áudio está inicializado ao clicar
-    if (!audioRef.current) {
-      initAudio();
-    }
-    
-    if (!userInteractedRef.current) {
-      userInteractedRef.current = true;
-    }
-    
-    if (isPlaying) {
-      // Pausa sem voltar para o início, para continuar de onde parou
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
-      setIsPlaying(false);
-    } else {
-      await startMusic();
-    }
-  };
-
-  const handleVolumeChange = (newVolume: number) => {
-    setCurrentVolume(newVolume);
-    localStorage.setItem('backgroundMusicVolume', newVolume.toString());
-    if (audioRef.current) {
-      audioRef.current.volume = newVolume;
-    }
-  };
-
-  const handleToggleEnabled = async () => {
-    // Garante que áudio está inicializado ao clicar
-    if (!audioRef.current) {
-      initAudio();
-    }
-    
-    if (!userInteractedRef.current) {
-      userInteractedRef.current = true;
-    }
-    
-    const newEnabled = !isEnabled;
-    setIsEnabled(newEnabled);
-    localStorage.setItem('backgroundMusicEnabled', newEnabled.toString());
-    
-    if (newEnabled) {
-      await startMusic();
-    } else {
-      stopMusic();
-    }
-  };
-
-  const handleUserInteraction = async () => {
-    if (userInteractedRef.current) return;
-    
-    userInteractedRef.current = true;
-    
-    // Inicializa áudio na primeira interação
-    initAudio();
-    
-    // Tenta iniciar música se estiver habilitada e com autoplay
-    if (autoPlay && isEnabled && !isPlaying && audioRef.current) {
-      try {
-        await audioRef.current.play();
-        setIsPlaying(true);
-      } catch (error) {
-        console.error('Erro ao iniciar música após interação:', error);
-      }
-    }
-  };
-
-  // Adiciona listeners para primeira interação do usuário
-  useEffect(() => {
-    if (interactionListenersAddedRef.current) return;
-    
-    const events = ['click', 'touchstart', 'keydown'];
-    const handlers: Array<() => void> = [];
-    
-    events.forEach(eventType => {
-      const handler = () => {
-        handleUserInteraction();
-        // Remove todos os listeners após primeira interação
-        handlers.forEach((h, index) => {
-          document.removeEventListener(events[index], h);
-        });
-      };
-      handlers.push(handler);
-      document.addEventListener(eventType, handler, { once: true, passive: true });
-    });
-    
-    interactionListenersAddedRef.current = true;
-    
-    return () => {
-      handlers.forEach((h, index) => {
-        document.removeEventListener(events[index], h);
+      const { context, output } = engine;
+      const notes = correct ? correctNotes : incorrectNotes;
+      const start = context.currentTime;
+      notes.forEach((frequency, index) => {
+        const onset = start + index * 0.09;
+        const end = onset + 0.15;
+        const tone = context.createOscillator();
+        const envelope = context.createGain();
+        tone.type = 'triangle';
+        tone.frequency.value = frequency;
+        envelope.gain.setValueAtTime(0, onset);
+        envelope.gain.linearRampToValueAtTime(0.3, onset + 0.012);
+        envelope.gain.setValueAtTime(0.3, onset + 0.045);
+        envelope.gain.linearRampToValueAtTime(0, end);
+        tone.connect(envelope).connect(output);
+        tone.start(onset);
+        tone.stop(end);
       });
-    };
-  }, []);
-
-  // Inicializa áudio quando componente monta
-  useEffect(() => {
-    initAudio();
-    
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-    };
-  }, []);
-
-  // Atualiza volume quando mudar
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = currentVolume;
     }
-  }, [currentVolume]);
-  
-  if (!showControls) {
-    // Mantém a música e efeitos, mas sem renderizar os controles na tela
-    return null;
+  }), [volume]);
+
+  async function toggleMusic() {
+    const player = audio.current;
+    if (!player) return;
+    setError(false);
+    if (!player.paused) {
+      player.pause();
+      if (effects.current) effects.current.output.gain.value = 0;
+      return;
+    }
+    try {
+      if (typeof AudioContext !== 'undefined') {
+        if (!effects.current) {
+          const context = new AudioContext();
+          const output = context.createGain();
+          output.connect(context.destination);
+          effects.current = { context, output };
+        }
+        const { context, output } = effects.current;
+        output.gain.value = volume;
+        void context.resume().catch(() => {});
+      }
+    } catch {
+      // Navegadores sem Web Audio ainda podem tocar a trilha.
+    }
+    player.volume = volume;
+    if (!player.hasAttribute('src')) player.src = musicFile;
+    try {
+      await player.play();
+    } catch (reason) {
+      if (!(reason instanceof DOMException && reason.name === 'AbortError')) setError(true);
+    }
+  }
+
+  function changeVolume(value: number) {
+    setVolume(value);
+    if (audio.current) audio.current.volume = value;
+    if (effects.current) effects.current.output.gain.value = value;
+    try {
+      localStorage.setItem('backgroundMusicVolume', String(value));
+    } catch {
+      // O controle continua disponível com armazenamento bloqueado.
+    }
   }
 
   return (
-    <div className={styles.musicControls}>
-      <button
-        className={styles.musicButton}
-        onClick={handleToggleEnabled}
-        aria-label={isEnabled ? 'Desativar música' : 'Ativar música'}
-        title={isEnabled ? 'Desativar música' : 'Ativar música'}
-      >
-        {isEnabled ? '🔊' : '🔇'}
+    <div className={styles.controls}>
+      <audio ref={audio} loop preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+      <button type="button" aria-pressed={playing} onClick={toggleMusic}>
+        <span aria-hidden="true">♪</span> Som
       </button>
-      
-      {isEnabled && (
-        <>
-          <button
-            className={styles.musicButton}
-            onClick={toggleMusic}
-            aria-label={isPlaying ? 'Pausar música' : 'Tocar música'}
-            title={isPlaying ? 'Pausar música' : 'Tocar música'}
-          >
-            {isPlaying ? '⏸️' : '▶️'}
-          </button>
-          
-          <div className={styles.volumeControl}>
-            <label htmlFor="volume" className={styles.volumeLabel}>
-              🔊
-            </label>
-            <input
-              id="volume"
-              type="range"
-              min="0"
-              max="1"
-              step="0.1"
-              value={currentVolume}
-              onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-              className={styles.volumeSlider}
-              aria-label="Volume"
-            />
-          </div>
-        </>
+      {playing && (
+        <label className={styles.volume}>
+          <span>Volume</span>
+          <input type="range" min="0" max="1" step="0.1" value={volume} onChange={event => changeVolume(Number(event.target.value))} />
+        </label>
       )}
+      {error && <p className={styles.message} role="alert">O som está indisponível.</p>}
     </div>
   );
-};
+});
 
 export default BackgroundMusic;

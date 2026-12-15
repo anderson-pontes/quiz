@@ -5,69 +5,156 @@
 }
 
 :root {
-  --bg-main: #0F172A;
-  --bg-card: #1E293B;
-  --accent-gold: #F59E0B;
-  --accent-teal: #06B6D4;
-  --text-light: #F1F5F9;
-  --text-muted: #94A3B8;
-  --danger: #ef4444;
-  --success: #22c55e;
+  --bg-main: #0f172a;
+  --text-light: #f1f5f9;
 }
 
 body {
-  background-color: var(--bg-main);
+  background: var(--bg-main);
   color: var(--text-light);
-  font-family: 'Inter', sans-serif;
+  font-family: Inter, system-ui, sans-serif;
 }
 
 .app {
+  --voxel-ink: #232f21;
+  --voxel-muted: #535b46;
+  --voxel-green: #2e542f;
+  --voxel-paper: #f1eedc;
+  --voxel-panel: #fffbee;
+  --voxel-line: #d7cda9;
+  --voxel-shadow: 5px 5px 0 #34452f;
+  --voxel-display: 'Chakra Petch', 'Trebuchet MS', sans-serif;
+  --voxel-body: Inter, system-ui, sans-serif;
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-  align-items: center;
   min-height: 100vh;
-  padding: 20px;
-  width: 100%;
+  min-height: 100dvh;
+  background-color: var(--voxel-paper);
+  background-image: radial-gradient(#a6a08235 1px, transparent 1px);
+  background-size: 19px 19px;
+  color: var(--voxel-ink);
+  font-family: var(--voxel-body);
 }
 
-/* Ajuste para WelcomeScreen ocupar toda a altura */
-.app > * {
-  width: 100%;
+.app :is(button, a, input, [tabindex]):focus-visible {
+  outline: 3px solid #a24a21;
+  outline-offset: 3px;
+}
+
+.topbar {
+  background: #243723;
+  color: #fffbee;
+  border-bottom: 4px solid #142014;
+}
+
+.topbarInner {
+  width: min(100% - 32px, 1160px);
+  margin-inline: auto;
+  min-height: 65px;
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  position: relative;
+}
+
+.brand,
+.navigation button {
+  border: 0;
+  background: transparent;
+  min-height: 44px;
+  cursor: pointer;
+  font: 800 .95rem var(--voxel-display);
+  color: inherit;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-size: 1.1rem;
+}
+
+.brandBlock {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  border: 2px solid #f2d885;
+  background: #d6aa51;
+  color: #263623;
+  box-shadow: inset -4px -4px #a67432;
+}
+
+.navigation {
+  display: flex;
+  gap: 5px;
+  margin-right: auto;
+}
+
+.navigation button {
+  padding-inline: 9px;
+}
+
+.navigation button:hover,
+.navigation button[aria-current='page'] {
+  background: #435d38;
+}
+
+.content {
+  flex: 1;
+  width: min(100% - 40px, 1160px);
+  margin-inline: auto;
 }
 
 .footer {
-  position: relative;
-  width: 100%;
-  margin-top: auto;
-  text-align: center;
-  padding: 12px 20px;
-  background: rgba(15, 23, 42, 0.95);
-  color: var(--text-light);
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-shadow: 
-    2px 2px 0px rgba(0, 0, 0, 0.8);
-  font-family: 'Inter', sans-serif;
-  letter-spacing: 0.5px;
+  width: min(100% - 40px, 1160px);
+  margin-inline: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 57px;
+  padding: 6px 0;
+  color: var(--voxel-muted);
+  border-top: 1px solid var(--voxel-line);
+  font-size: .78rem;
 }
 
-/* Responsividade para footer */
-@media (max-width: 768px) {
-  .footer {
-    font-size: 0.8rem;
-    padding: 10px 16px;
-  }
-}
-
-@media (max-width: 480px) {
-  .footer {
-    font-size: 0.75rem;
-    padding: 8px 12px;
-  }
-}
 .adminLink {
-  display: inline-block;
-  margin-inline-start: 12px;
-  color: var(--text-muted);
+  color: var(--voxel-green);
+  font-weight: 700;
+  padding-block: 12px;
+}
+
+@media (max-width: 450px) {
+  .topbarInner {
+    width: calc(100% - 24px);
+    gap: 6px;
+  }
+
+  .navigation {
+    gap: 0;
+  }
+
+  .navigation button {
+    padding-inline: 5px;
+    font-size: .8rem;
+  }
+
+  .brand {
+    gap: 5px;
+    font-size: .95rem;
+  }
+
+  .brandBlock {
+    width: 24px;
+    height: 24px;
+  }
+
+  .content,
+  .footer {
+    width: calc(100% - 28px);
+  }
 }

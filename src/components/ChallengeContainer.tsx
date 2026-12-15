@@ -39,8 +39,10 @@ function ChallengeRound({ items, resetItems, type, onExit, onRestart }: {
   const [error, setError] = useState<{ message: string; changed: boolean }>();
   const [pending, setPending] = useState(false);
   const request = useRef<AbortController>();
+  const prompt = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => prompt.current?.focus(), [index]);
 
   const challenge = items[index];
   if (!challenge) {
@@ -94,9 +96,9 @@ function ChallengeRound({ items, resetItems, type, onExit, onRestart }: {
         <ProgressBar current={index + 1} total={items.length} label="Progresso dos desafios" />
       </div>
       <main className={styles.content}>
-        <h2 className={styles.title}>{challengeLabels[type]}</h2>
+        <h1 className={styles.title}>{challengeLabels[type]}</h1>
         <p className={styles.subtitle}>{descriptions[type]}</p>
-        <div className={type === 'emoji' ? styles.promptEmoji : styles.promptText}>{challenge.prompt}</div>
+        <div ref={prompt} tabIndex={-1} className={type === 'emoji' ? styles.promptEmoji : styles.promptText}>{challenge.prompt}</div>
         {feedback && (
           <div className={styles.answerBox} role="status">
             <strong>Resposta / Dica:</strong>

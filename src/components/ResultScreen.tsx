@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import styles from '../styles/ResultScreen.module.css';
 
 interface ResultScreenProps {
@@ -17,6 +17,8 @@ const ResultScreen: React.FC<ResultScreenProps> = ({
   // Score é em pontos (10 por resposta correta), então dividimos por 10 para obter número de acertos
   const correctAnswers = score / 10;
   const percentage = Math.round((correctAnswers / totalQuestions) * 100);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
   
   const getMessage = () => {
     if (percentage === 100) return 'Perfeito! Você acertou todas!';
@@ -27,8 +29,8 @@ const ResultScreen: React.FC<ResultScreenProps> = ({
   };
 
   return (
-    <div className={styles.resultContainer}>
-      <h1 className={styles.resultTitle}>Quiz Finalizado!</h1>
+    <main className={styles.resultContainer}>
+      <h1 ref={title} tabIndex={-1} className={styles.resultTitle}>Quiz Finalizado!</h1>
       <div className={styles.resultScore}>
         {correctAnswers} / {totalQuestions}
       </div>
@@ -40,10 +42,10 @@ const ResultScreen: React.FC<ResultScreenProps> = ({
           Reiniciar Quiz
         </button>
         <button className={styles.homeBtn} onClick={onBackToHome}>
-          Voltar para Home
+          Alterar tema ou nível
         </button>
       </div>
-    </div>
+    </main>
   );
 };
 

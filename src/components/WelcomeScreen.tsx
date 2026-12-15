@@ -1,86 +1,49 @@
-import React from 'react';
-import styles from '../styles/WelcomeScreen.module.css';
-import {
-  BiblicalCharacter,
-  MusicalCharacter,
-  AngelCharacter,
-  ProphetCharacter,
-  HarpPlayerCharacter
-} from './PixelCharacters';
+import hero from '../assets/art/encontro-hero.webp';
+import PlayCard from './PlayCard';
+import type { Category } from '../lib/database.types';
+import styles from '../styles/Play.module.css';
 
 interface WelcomeScreenProps {
-  onStartSelection: () => void;
+  onStartSelection: (category?: Category) => void;
   onOpenChallengeSelection: () => void;
 }
 
-const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
-  onStartSelection,
-  onOpenChallengeSelection
-}) => {
+export default function WelcomeScreen({ onStartSelection, onOpenChallengeSelection }: WelcomeScreenProps) {
   return (
-    <div className={styles.welcomeContainer}>
-      {/* Personagens decorativos de fundo */}
-      <div className={styles.backgroundCharacters}>
-        <div className={styles.charTopLeft}>
-          <BiblicalCharacter size={80} className={styles.pixelChar} />
-        </div>
-        <div className={styles.charTopRight}>
-          <MusicalCharacter size={80} className={styles.pixelChar} />
-        </div>
-        <div className={styles.charBottomLeft}>
-          <ProphetCharacter size={70} className={styles.pixelChar} />
-        </div>
-        <div className={styles.charBottomRight}>
-          <HarpPlayerCharacter size={70} className={styles.pixelChar} />
-        </div>
-        <div className={styles.charCenterTop}>
-          <AngelCharacter size={60} className={styles.pixelChar} />
-        </div>
-      </div>
-
-      {/* Conteúdo principal */}
-      <div className={styles.content}>
-        <div className={styles.header}>
-          <h1 className={styles.title}>2º Encontro</h1>
-          <h2 className={styles.subtitle}>Musical e Bíblico</h2>
-          <h3 className={styles.subtitle}>CCB</h3>
-          <p className={styles.organization}>
-            Organização: Centro Novo e Santa Luzia do Paruá
-          </p>
-        </div>
-
-        <div className={styles.centralCharacter}>
-          <div className={styles.charWrapper}>
-            <BiblicalCharacter size={150} className={styles.mainChar} />
-            <MusicalCharacter size={150} className={styles.mainChar} />
-          </div>
-        </div>
-
-        <div className={styles.actionSection}>
-          <div className={styles.buttonsRow}>
-            <button
-              className={styles.startButton}
-              onClick={onStartSelection}
-            >
-              <span className={styles.buttonText}>INICIAR QUIZ</span>
-              <span className={styles.buttonGlow}></span>
+    <main className={styles.welcome}>
+      <section className={styles.hero} aria-labelledby="welcome-title">
+        <div className={styles.heroCopy}>
+          <p className={styles.eyebrow}>3º Encontro CCB</p>
+          <h1 id="welcome-title" data-screen-title tabIndex={-1}>Quiz Bíblico <em>e Musical</em></h1>
+          <p className={styles.intro}>Teste seus conhecimentos, decifre histórias da Bíblia e brinque com hinos e mímicas.</p>
+          <div className={styles.heroActions}>
+            <button className={styles.primary} type="button" onClick={() => onStartSelection()}>
+              Iniciar quiz <span aria-hidden="true">→</span>
             </button>
-            <button
-              className={`${styles.startButton} ${styles.secondaryButton}`}
-              type="button"
-              onClick={onOpenChallengeSelection}
-            >
-              <span className={styles.buttonText}>MODO DESAFIOS</span>
-              <span className={styles.buttonGlow}></span>
+            <button className={styles.secondary} type="button" onClick={onOpenChallengeSelection}>
+              Modo desafios
             </button>
           </div>
-          <p className={styles.hint}>
-            Teste seus conhecimentos sobre Bíblia e Música!
-          </p>
+          <p className={styles.organizers}>Organização de Centro Novo e Santa Luzia do Paruá</p>
         </div>
-      </div>
-    </div>
+        <img
+          className={styles.heroImage}
+          src={hero}
+          alt="Davi toca a lira ao lado de Ester, Moisés e Miriã, que segura um tamborim."
+          fetchPriority="high"
+        />
+      </section>
+      <section className={styles.shortcuts} aria-labelledby="theme-title">
+        <h2 id="theme-title">Qual tema vamos jogar?</h2>
+        <div className={styles.cardGrid}>
+          <PlayCard art="noah" title="Bíblia" onClick={() => onStartSelection('Bíblia')}>
+            Histórias e personagens bíblicos
+          </PlayCard>
+          <PlayCard art="instruments" title="Música" onClick={() => onStartSelection('Música')}>
+            Instrumentos, notas e teoria musical
+          </PlayCard>
+        </div>
+      </section>
+    </main>
   );
-};
-
-export default WelcomeScreen;
+}

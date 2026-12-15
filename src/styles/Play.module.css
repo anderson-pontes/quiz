@@ -1,0 +1,311 @@
+.welcome,
+.selection {
+  width: 100%;
+  max-width: 1160px;
+  margin-inline: auto;
+  padding: clamp(20px, 5vw, 56px) 0;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
+  min-height: 460px;
+  border: 3px solid var(--voxel-ink);
+  background: var(--voxel-panel);
+  box-shadow: var(--voxel-shadow);
+}
+
+.heroCopy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(24px, 4.5vw, 56px);
+}
+
+.eyebrow {
+  margin-bottom: 20px;
+  padding: 7px 10px;
+  background: #e3e9be;
+  color: #28422c;
+  font: 700 .8rem var(--voxel-display);
+  text-transform: uppercase;
+}
+
+.hero h1,
+.selection h1 {
+  font: 800 clamp(2.15rem, 5vw, 4.4rem)/1.01 var(--voxel-display);
+  letter-spacing: -0.055em;
+}
+
+.hero h1 em {
+  display: block;
+  color: var(--voxel-green);
+  font-style: normal;
+}
+
+.intro,
+.selectionIntro {
+  margin-top: 18px;
+  color: var(--voxel-muted);
+  line-height: 1.6;
+  max-width: 44ch;
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 25px;
+}
+
+.primary,
+.secondary,
+.back {
+  min-height: 45px;
+  border: 2px solid var(--voxel-ink);
+  padding: 10px 15px;
+  font: 800 .9rem/1.2 var(--voxel-display);
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--voxel-green);
+  color: #fff;
+  box-shadow: 3px 3px 0 var(--voxel-ink);
+}
+
+.primary span {
+  margin-inline-start: 5px;
+}
+
+.primary:not(:disabled):hover {
+  background: #3b683d;
+}
+
+.primary:disabled {
+  color: #565a4c;
+  background: #e5e2d4;
+  border-color: #a5a58f;
+  box-shadow: none;
+  cursor: default;
+}
+
+.secondary {
+  background: #f3df9d;
+  color: var(--voxel-ink);
+}
+
+.secondary:hover {
+  background: #f8e9b9;
+}
+
+.organizers {
+  margin-top: 23px;
+  color: var(--voxel-muted);
+  font-size: .77rem;
+  line-height: 1.45;
+}
+
+.heroImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  object-position: center;
+  background: #d3d4a4;
+  border-left: 3px solid var(--voxel-ink);
+}
+
+.shortcuts {
+  margin-top: clamp(30px, 4vw, 50px);
+}
+
+.shortcuts h2,
+.setup legend {
+  margin: 0 0 14px;
+  font: 800 clamp(1.05rem, 3vw, 1.55rem)/1.25 var(--voxel-display);
+}
+
+.cardGrid,
+.challengeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.challengeGrid {
+  margin-top: 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.playCard {
+  display: grid;
+  grid-template-columns: clamp(65px, 9vw, 102px) minmax(0, 1fr) auto;
+  min-height: 102px;
+  align-items: center;
+  padding: 0;
+  background: var(--voxel-panel);
+  color: var(--voxel-ink);
+  border: 2px solid var(--voxel-ink);
+  box-shadow: 3px 3px 0 #354a2b;
+  text-align: left;
+  cursor: pointer;
+}
+
+.playCard:hover,
+.playCard[aria-pressed='true'] {
+  background: #eaf0d1;
+}
+
+.cardArt {
+  display: block;
+  aspect-ratio: 1;
+  width: 100%;
+  align-self: center;
+  background: #d7e4b2 url('../assets/art/encontro-tiles.webp') no-repeat;
+  background-size: 200% 200%;
+}
+
+.noah { background-position: left top; }
+.instruments { background-position: right top; }
+.daniel { background-position: left bottom; }
+.choir { background-position: right bottom; }
+
+.cardText {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cardText strong {
+  font: 800 clamp(.95rem, 2.5vw, 1.2rem)/1.2 var(--voxel-display);
+}
+
+.cardText span {
+  font: 500 .82rem/1.35 var(--voxel-body);
+  color: var(--voxel-muted);
+}
+
+.cardArrow {
+  margin-right: 9px;
+  color: var(--voxel-green);
+  font-weight: 900;
+}
+
+.selection {
+  max-width: 940px;
+}
+
+.back {
+  margin-bottom: 24px;
+  min-height: 44px;
+  background: transparent;
+  color: var(--voxel-green);
+  border-color: transparent;
+  padding-inline-start: 0;
+}
+
+.back:hover {
+  text-decoration: underline;
+}
+
+.setup {
+  display: grid;
+  gap: 24px;
+  margin-top: 27px;
+  padding: clamp(16px, 4vw, 32px);
+  border: 2px solid var(--voxel-ink);
+  background: var(--voxel-panel);
+  box-shadow: var(--voxel-shadow);
+}
+
+.setup fieldset {
+  min-inline-size: 0;
+  border: 0;
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  min-height: 48px;
+  border: 2px solid #a59e80;
+  font: 700 .87rem var(--voxel-body);
+  cursor: pointer;
+}
+
+.level:has(:checked) {
+  background: #e5ebc3;
+  border-color: var(--voxel-green);
+}
+
+.level input {
+  margin: 0;
+  accent-color: var(--voxel-green);
+}
+
+.setupFooter {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: 18px;
+  border-top: 1px solid var(--voxel-line);
+}
+
+.setupFooter p {
+  color: var(--voxel-muted);
+  font-size: .86rem;
+}
+
+@media (max-width: 920px) {
+  .challengeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 690px) {
+  .hero,
+  .cardGrid,
+  .challengeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero {
+    min-height: 0;
+  }
+
+  .heroImage {
+    aspect-ratio: 1.55;
+    height: auto;
+    border-left: 0;
+    border-top: 3px solid var(--voxel-ink);
+  }
+
+  .levels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .selection h1 {
+    font-size: clamp(1.8rem, 8vw, 3rem);
+  }
+}
+
+@media (max-width: 370px) {
+  .heroActions,
+  .heroActions button,
+  .setupFooter button {
+    width: 100%;
+  }
+}

@@ -11,7 +11,7 @@ export function CatalogNotice({ title, children, onExit }: {
 }) {
   return (
     <main className={styles.quizContainer}>
-      <h2>{title}</h2>
+      <h1 data-screen-title tabIndex={-1}>{title}</h1>
       <div className={styles.notice}>{children}</div>
       <button className={styles.exitBtn} onClick={onExit}>Voltar</button>
     </main>

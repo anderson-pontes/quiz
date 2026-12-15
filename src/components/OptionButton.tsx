@@ -20,31 +20,19 @@ const OptionButton: React.FC<OptionButtonProps> = ({
   onClick,
   disabled = false
 }) => {
-  const getButtonClass = () => {
-    let className = styles.optionBtn;
-    
-    if (disabled && !isSelected && !isCorrect && !isWrong) {
-      // Não adiciona classes especiais se estiver desabilitado e não tiver feedback
-    } else if (isCorrect) {
-      className += ` ${styles.correct}`;
-    } else if (isWrong) {
-      className += ` ${styles.wrong}`;
-    } else if (isSelected) {
-      className += ` ${styles.selected}`;
-    }
-    
-    return className;
-  };
+  const stateClass = isCorrect ? styles.correct : isWrong ? styles.wrong : isSelected ? styles.selected : '';
 
   return (
     <button
-      className={getButtonClass()}
+      className={`${styles.optionBtn} ${stateClass}`}
       onClick={onClick}
       disabled={disabled}
       aria-pressed={isSelected}
     >
       <span className={styles.optionLetter}>{letter}.</span>
       {option}
+      {isCorrect && <span className={styles.marker} aria-hidden="true">✓</span>}
+      {isWrong && <span className={styles.marker} aria-hidden="true">×</span>}
     </button>
   );
 };

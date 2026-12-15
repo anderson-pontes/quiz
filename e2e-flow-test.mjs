@@ -26,10 +26,10 @@ async function check(name, run) {
 
 async function openQuiz(page, button) {
   await page.goto(baseUrl);
-  await button('INICIAR QUIZ').click();
+  await button('Iniciar quiz').click();
   await button(/Música$/).click();
-  await button('Difícil').click();
-  await button('Iniciar Quiz').click();
+  await page.getByRole('radio', { name: 'Difícil' }).check();
+  await button('Iniciar quiz').click();
 }
 
 async function mockAdmin(page) {
@@ -122,9 +122,9 @@ try {
 
   await check('três modos remotos, revelação, saída sem concluir e avanço', async (page, button) => {
     await page.goto(baseUrl);
+    await button('Modo desafios').click();
     for (const mode of [/Desafios da Bíblia em Emoji/, /Desafios de Hinos/, /Mímica Bíblica/]) {
       const select = async () => {
-        await button('MODO DESAFIOS').click();
         await button(mode).click();
         await page.getByRole('progressbar', { name: 'Progresso dos desafios' }).waitFor();
       };

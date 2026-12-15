@@ -18,9 +18,9 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
       <div className={styles.questionMeta}>
         Pergunta {questionNumber} de {totalQuestions} • Nível {question.difficulty}
       </div>
-      <h2 className={styles.questionText}>
+      <h1 className={styles.questionText} data-question-title tabIndex={-1}>
         {question.prompt}
-      </h2>
+      </h1>
     </>
   );
 };
