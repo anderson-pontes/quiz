@@ -1,19 +1,30 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import WelcomeScreen from './components/WelcomeScreen';
-import HomeScreen, { Category, Level } from './components/HomeScreen';
+import HomeScreen from './components/HomeScreen';
 import QuizContainer from './components/QuizContainer';
 import ChallengeContainer from './components/ChallengeContainer';
 import ChallengeSelectionScreen from './components/ChallengeSelectionScreen';
 import BackgroundMusic from './components/BackgroundMusic';
+import type { Category, ChallengeType, Level } from './lib/database.types';
 import styles from './styles/App.module.css';
 
+const AdminApp = lazy(() => import('./admin/AdminApp'));
+
 function App() {
+  const isAdmin = /^\/admin\/?$/.test(window.location.pathname);
+  if (isAdmin || new URLSearchParams(window.location.search).has('code')) {
+    return <Suspense fallback={<p>Carregando painel…</p>}><AdminApp /></Suspense>;
+  }
+  return <PublicApp />;
+}
+
+function PublicApp() {
   const [currentScreen, setCurrentScreen] = useState<
     'welcome' | 'selection' | 'quiz' | 'challenge' | 'challengeSelection'
   >('welcome');
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<Level | null>(null);
-  const [challengeType, setChallengeType] = useState<'emoji' | 'hino' | 'mimica' | null>(null);
+  const [challengeType, setChallengeType] = useState<ChallengeType | null>(null);
 
   const handleStartSelection = () => {
     setCurrentScreen('selection');
@@ -25,7 +36,7 @@ function App() {
     setCurrentScreen('quiz');
   };
 
-  const handleStartChallenge = (type: 'emoji' | 'hino' | 'mimica') => {
+  const handleStartChallenge = (type: ChallengeType) => {
     setChallengeType(type);
     setCurrentScreen('challenge');
   };
@@ -67,7 +78,6 @@ function App() {
         <HomeScreen
           onStartQuiz={handleStartQuiz}
           onBackToWelcome={handleBackToWelcome}
-          onOpenChallengeSelection={handleOpenChallengeSelection}
         />
       ) : currentScreen === 'challengeSelection' ? (
         <ChallengeSelectionScreen
@@ -88,6 +98,7 @@ function App() {
       ) : null}
       <footer className={styles.footer}>
         Desenvolvido por Anderson P. S. Pontes
+        <a className={styles.adminLink} href="/admin">Administração</a>
       </footer>
     </div>
   );

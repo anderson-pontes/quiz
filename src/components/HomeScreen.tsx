@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
 import styles from '../styles/HomeScreen.module.css';
 import { BiblicalCross, MusicalClef, BiblicalBook, MusicalNote, StarOfDavid, Dove, Harp, MusicSheet, Rainbow } from './Illustrations';
-
-export type Category = 'Bíblia' | 'Música';
-export type Level = 'Fácil' | 'Médio' | 'Difícil' | 'Mistas';
+import { categories, difficulties, type Category, type Level } from '../lib/database.types';
 
 interface HomeScreenProps {
   onStartQuiz: (category: Category, level: Level) => void;
   onBackToWelcome: () => void;
-  onOpenChallengeSelection: () => void;
 }
 
 const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -18,8 +15,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<Level | null>(null);
 
-  const categories: Category[] = ['Bíblia', 'Música'];
-  const levels: Level[] = ['Fácil', 'Médio', 'Difícil', 'Mistas'];
+  const levels: Level[] = [...difficulties, 'Mistas'];
 
   const handleStartQuiz = () => {
     if (selectedCategory && selectedLevel) {
@@ -100,6 +96,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
               key={category}
               className={`${styles.selectionBtn} ${selectedCategory === category ? styles.selected : ''} ${category === 'Música' ? styles.musicCategory : ''}`}
               onClick={() => setSelectedCategory(category)}
+              aria-pressed={selectedCategory === category}
             >
               <span className={styles.buttonContent}>
                 {category === 'Bíblia' ? (
@@ -130,6 +127,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
               key={level}
               className={`${styles.selectionBtn} ${selectedLevel === level ? styles.selected : ''}`}
               onClick={() => setSelectedLevel(level)}
+              aria-pressed={selectedLevel === level}
             >
               {level}
             </button>

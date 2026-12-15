@@ -1,9 +1,9 @@
 import React from 'react';
 import styles from '../styles/QuestionCard.module.css';
-import { Question } from '../data/questions';
+import type { PublicQuestion } from '../lib/database.types';
 
 interface QuestionCardProps {
-  question: Question;
+  question: PublicQuestion;
   questionNumber: number;
   totalQuestions: number;
 }
@@ -16,10 +16,10 @@ const QuestionCard: React.FC<QuestionCardProps> = ({
   return (
     <>
       <div className={styles.questionMeta}>
-        Pergunta {questionNumber} de {totalQuestions} • Nível {question.level}
+        Pergunta {questionNumber} de {totalQuestions} • Nível {question.difficulty}
       </div>
       <h2 className={styles.questionText}>
-        {question.question}
+        {question.prompt}
       </h2>
     </>
   );

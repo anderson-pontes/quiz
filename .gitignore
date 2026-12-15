@@ -26,8 +26,8 @@ lerna-debug.log*
 
 # Ambiente
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Cache
 .cache/
@@ -45,3 +45,8 @@ Thumbs.db
 
 # Vite
 .vite/
+.vercel/
+
+# Supabase
+supabase/.temp/
+supabase/.branches/

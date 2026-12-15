@@ -41,6 +41,7 @@ const OptionButton: React.FC<OptionButtonProps> = ({
       className={getButtonClass()}
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={isSelected}
     >
       <span className={styles.optionLetter}>{letter}.</span>
       {option}

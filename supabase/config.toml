@@ -1,0 +1,19 @@
+project_id = "quiz-ccb"
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/admin"]
+
+[functions.quiz-public]
+verify_jwt = false
+
+[remotes.production]
+project_id = "xirequcllbptkuaffort"
+
+[remotes.production.auth]
+site_url = "https://quiz-theta-two-27.vercel.app"
+additional_redirect_urls = [
+  "https://quiz-theta-two-27.vercel.app/admin",
+  "https://quiz-anderson-pontes-projects.vercel.app/admin",
+  "http://localhost:3000/admin"
+]

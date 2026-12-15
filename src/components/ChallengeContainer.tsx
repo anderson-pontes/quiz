@@ -1,179 +1,119 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { challenges, Challenge, ChallengeType } from '../data/challenges';
-import {
-  getAvailableChallenges,
-  markChallengeAsCompleted
-} from '../utils/challengeTracker';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { challengeLabels, type ChallengeType, type PublicChallenge } from '../lib/database.types';
+import { errorText, getChallenges, isContentChanged, revealChallenge, type ChallengeFeedback } from '../lib/publicCatalog';
+import { recordProgress } from '../utils/progress';
+import { CatalogNotice, CatalogRound } from './CatalogRound';
 import ProgressBar from './ProgressBar';
 import styles from '../styles/ChallengeContainer.module.css';
 
-interface ChallengeContainerProps {
+const descriptions: Record<ChallengeType, string> = {
+  emoji: 'Olhe para os emojis e tente adivinhar qual história bíblica eles representam!',
+  mimica: 'Represente uma história ou personagem da Bíblia sem falar para a outra equipe adivinhar.',
+  hino: 'Complete o trecho do hino ou siga a instrução do desafio.'
+};
+
+export default function ChallengeContainer({ type, onExit }: {
   type: ChallengeType;
   onExit: () => void;
+}) {
+  const load = useCallback((signal: AbortSignal) => getChallenges(type, signal), [type]);
+  return (
+    <CatalogRound mode="challenges" empty="Nenhum desafio publicado deste tipo" load={load} onExit={onExit}>
+      {(items, resetItems, reload) => (
+        <ChallengeRound items={items} resetItems={resetItems} type={type} onExit={onExit} onRestart={reload} />
+      )}
+    </CatalogRound>
+  );
 }
 
-const ChallengeContainer: React.FC<ChallengeContainerProps> = ({ type, onExit }) => {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [showAnswer, setShowAnswer] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
+function ChallengeRound({ items, resetItems, type, onExit, onRestart }: {
+  items: PublicChallenge[];
+  resetItems: PublicChallenge[];
+  type: ChallengeType;
+  onExit: () => void;
+  onRestart: () => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const [completed, setCompleted] = useState(0);
+  const [feedback, setFeedback] = useState<ChallengeFeedback>();
+  const [error, setError] = useState<{ message: string; changed: boolean }>();
+  const [pending, setPending] = useState(false);
+  const request = useRef<AbortController>();
 
-  const availableChallenges = useMemo(
-    () => getAvailableChallenges(challenges, type),
-    [type, refreshKey]
-  );
+  useEffect(() => () => request.current?.abort(), []);
 
-  useEffect(() => {
-    if (currentIndex >= availableChallenges.length && availableChallenges.length > 0) {
-      setCurrentIndex(0);
-    }
-  }, [availableChallenges.length, currentIndex]);
-
-  const currentChallenge: Challenge | undefined = availableChallenges[currentIndex];
-  const totalChallenges = availableChallenges.length;
-
-  const handleExit = () => {
-    if (currentChallenge) {
-      markChallengeAsCompleted(currentChallenge.id);
-    }
-    onExit();
-  };
-
-  const handleShowAnswer = () => {
-    setShowAnswer(true);
-  };
-
-  const handleNext = () => {
-    if (!currentChallenge) return;
-
-    // Marcar desafio atual como concluído
-    markChallengeAsCompleted(currentChallenge.id);
-
-    if (currentIndex + 1 >= totalChallenges) {
-      // Recarregar desafios disponíveis (respeitando lógica de não repetição)
-      setRefreshKey(prev => prev + 1);
-      setCurrentIndex(0);
-      setShowAnswer(false);
-    } else {
-      setCurrentIndex(prev => prev + 1);
-      setShowAnswer(false);
-    }
-  };
-
-  const handleRestartCycle = () => {
-    setRefreshKey(prev => prev + 1);
-    setCurrentIndex(0);
-    setShowAnswer(false);
-  };
-
-  const getTitle = () => {
-    if (type === 'emoji') return 'Desafios da Bíblia em Emoji';
-    if (type === 'mimica') return 'Mímica Bíblica';
-    return 'Desafios de Hinos';
-  };
-
-  const getSubtitle = () => {
-    if (type === 'emoji') {
-      return 'Olhe para os emojis e tente adivinhar qual história bíblica eles representam!';
-    }
-    if (type === 'mimica') {
-      return 'Cada equipe representa histórias ou personagens da Bíblia sem falar; os colegas têm que adivinhar.';
-    }
-    return 'Leia o trecho ou instrução e complete o hino com o restante da letra, ou siga o desafio proposto.';
-  };
-
-  if (totalChallenges === 0 || !currentChallenge) {
+  const challenge = items[index];
+  if (!challenge) {
     return (
-      <div className={styles.challengeContainer}>
-        <div className={styles.emptyState}>
-          <h2 className={styles.emptyTitle}>Nenhum desafio disponível</h2>
-          <p className={styles.emptyText}>
-            Não há desafios disponíveis deste tipo no momento.
-          </p>
-          <button className={styles.submitBtn} onClick={handleExit}>
-            Voltar para Home
-          </button>
-        </div>
-      </div>
+      <CatalogNotice title="Rodada de desafios concluída" onExit={onExit}>
+        <p>{completed} de {items.length} desafios concluídos.</p>
+        <button className={styles.submitBtn} onClick={onRestart}>Jogar novamente</button>
+      </CatalogNotice>
     );
   }
 
-  const isEmoji = type === 'emoji';
-  const isMimica = type === 'mimica';
+  const reveal = async () => {
+    if (request.current || feedback) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(true);
+    setError(undefined);
+    try {
+      const result = await revealChallenge(challenge, controller.signal);
+      if (!controller.signal.aborted) setFeedback(result);
+    } catch (reason) {
+      if (!controller.signal.aborted) setError({ message: errorText(reason), changed: isContentChanged(reason) });
+    } finally {
+      request.current = undefined;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  };
+
+  const next = () => {
+    if (feedback) {
+      recordProgress('challenges', challenge.id, completed === 0 ? resetItems : []);
+      setCompleted(value => value + 1);
+    }
+    setIndex(value => value + 1);
+    setFeedback(undefined);
+    setError(undefined);
+  };
+
+  const last = index + 1 === items.length;
+  let nextLabel = last ? 'Pular e encerrar rodada' : 'Pular desafio';
+  if (feedback) nextLabel = last ? 'Concluir rodada' : 'Concluir e avançar';
+  if (error?.changed) nextLabel = 'Atualizar rodada';
 
   return (
     <div className={styles.challengeContainer}>
       <header className={styles.header}>
-        <span className={styles.typeBadge}>
-          {type === 'emoji' ? 'Emoji Bíblia' : type === 'mimica' ? 'Mímica Bíblica' : 'Hinos'}
-        </span>
-        <button
-          className={styles.exitBtn}
-          onClick={handleExit}
-          title="Sair dos desafios"
-        >
-          Sair
-        </button>
+        <span className={styles.typeBadge}>{challengeLabels[type]}</span>
+        <button className={styles.exitBtn} onClick={onExit}>Sair</button>
       </header>
-
       <div className={styles.progressWrapper}>
-        <ProgressBar current={currentIndex + 1} total={totalChallenges} />
+        <ProgressBar current={index + 1} total={items.length} label="Progresso dos desafios" />
       </div>
-
       <main className={styles.content}>
-        <h2 className={styles.title}>{getTitle()}</h2>
-        <p className={styles.subtitle}>{getSubtitle()}</p>
-
-        {isEmoji ? (
-          <div className={styles.promptEmoji}>{currentChallenge.prompt}</div>
-        ) : isMimica ? (
-          <div className={styles.promptText}>
-            <strong>Represente (sem falar):</strong>
-            <div style={{ marginTop: 12, fontSize: '1.25rem' }}>{currentChallenge.prompt}</div>
-          </div>
-        ) : (
-          <div className={styles.promptText}>{currentChallenge.prompt}</div>
-        )}
-
-        {showAnswer && (
-          <div className={styles.answerBox}>
+        <h2 className={styles.title}>{challengeLabels[type]}</h2>
+        <p className={styles.subtitle}>{descriptions[type]}</p>
+        <div className={type === 'emoji' ? styles.promptEmoji : styles.promptText}>{challenge.prompt}</div>
+        {feedback && (
+          <div className={styles.answerBox} role="status">
             <strong>Resposta / Dica:</strong>
-            <div style={{ marginTop: 8, whiteSpace: 'pre-line' }}>
-              {currentChallenge.answer}
-            </div>
-            {currentChallenge.reference && (
-              <div className={styles.answerReference}>
-                <strong>Referência:</strong> {currentChallenge.reference}
-              </div>
-            )}
+            <div className={styles.answerText}>{feedback.answer}</div>
+            {feedback.reference && <div className={styles.answerReference}>{feedback.reference}</div>}
           </div>
         )}
+        {error && <p className={styles.requestError} role="alert">{error.message}</p>}
       </main>
-
       <footer className={styles.footer}>
         <div className={styles.buttonsRow}>
-          <button
-            className={styles.secondaryBtn}
-            onClick={handleShowAnswer}
-            disabled={showAnswer}
-          >
-            {showAnswer ? 'Resposta exibida' : 'Mostrar resposta'}
+          <button className={styles.secondaryBtn} onClick={reveal} disabled={pending || Boolean(feedback) || Boolean(error?.changed)}>
+            {pending ? 'Carregando resposta…' : feedback ? 'Resposta exibida' : 'Mostrar resposta'}
           </button>
-          <button className={styles.submitBtn} onClick={handleNext}>
-            Próximo desafio
-          </button>
+          <button className={styles.submitBtn} onClick={error?.changed ? onRestart : next} disabled={pending}>{nextLabel}</button>
         </div>
       </footer>
-
-      {totalChallenges === 1 && (
-        <div className={styles.emptyState}>
-          <button className={styles.secondaryBtn} onClick={handleRestartCycle}>
-            Recomeçar desafios
-          </button>
-        </div>
-      )}
     </div>
   );
-};
-
-export default ChallengeContainer;
-
+}

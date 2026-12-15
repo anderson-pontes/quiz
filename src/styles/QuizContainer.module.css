@@ -221,3 +221,19 @@
     font-size: 1rem;
   }
 }
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.notice {
+  display: grid;
+  gap: 16px;
+  margin-block: 20px;
+}
+
+.requestError {
+  margin-top: 16px;
+  color: #fca5a5;
+}

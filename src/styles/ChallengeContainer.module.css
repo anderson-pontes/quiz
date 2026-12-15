@@ -142,3 +142,11 @@
   margin-bottom: 24px;
 }
 
+.answerText {
+  margin-top: 8px;
+  white-space: pre-line;
+}
+
+.requestError {
+  color: #fca5a5;
+}

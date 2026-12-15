@@ -1,219 +1,187 @@
-/**
- * Script de validação manual dos fluxos de navegação da aplicação Quiz.
- * Executa: node e2e-flow-test.mjs
- * Requer: servidor rodando em http://localhost:5173
- */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
+import { loadEnv } from 'vite';
 
-const BASE_URL = 'http://localhost:5173';
-const results = { passed: [], failed: [], visualNotes: [] };
+const baseUrl = process.env.QUIZ_BASE_URL ?? 'http://localhost:3000';
+const env = loadEnv('development', process.cwd(), 'VITE_');
+const backend = env.VITE_SUPABASE_URL;
+assert(backend, 'Configure o Supabase em .env.local para testar o quiz.');
 
-function pass(msg) {
-  results.passed.push(msg);
-  console.log(`[OK] ${msg}`);
+const channel = process.env.QUIZ_BROWSER_CHANNEL;
+const browser = await chromium.launch(channel ? { channel } : {});
+
+async function check(name, run) {
+  const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
+  page.setDefaultTimeout(12_000);
+  await page.route('https://fonts.googleapis.com/**', route => route.abort());
+  const button = name => page.getByRole('button', { name, exact: typeof name === 'string' });
+  try {
+    await run(page, button);
+    console.log('OK - ' + name);
+  } finally {
+    await page.close();
+  }
 }
 
-function fail(msg, detail = '') {
-  results.failed.push({ msg, detail });
-  console.log(`[FALHA] ${msg}${detail ? ` - ${detail}` : ''}`);
+async function openQuiz(page, button) {
+  await page.goto(baseUrl);
+  await button('INICIAR QUIZ').click();
+  await button(/Música$/).click();
+  await button('Difícil').click();
+  await button('Iniciar Quiz').click();
 }
 
-function note(msg) {
-  results.visualNotes.push(msg);
-  console.log(`[NOTA] ${msg}`);
-}
-
-async function main() {
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage();
-
-  // Capturar erros do console
-  const consoleErrors = [];
-  page.on('console', (msg) => {
-    const type = msg.type();
-    const text = msg.text();
-    if (type === 'error') {
-      consoleErrors.push(text);
+async function mockAdmin(page) {
+  const project = new URL(backend).hostname.split('.')[0];
+  const time = Math.floor(Date.now() / 1000);
+  const user = { id: randomUUID(), email: 'quiz-admin-fixture@example.invalid', aud: 'authenticated' };
+  const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const token = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub: user.id, exp: time + 3600 }) + '.fixture';
+  await page.addInitScript(({ storageKey, session }) => localStorage.setItem(storageKey, JSON.stringify(session)), {
+    storageKey: 'sb-' + project + '-auth-token',
+    session: {
+      user,
+      access_token: token,
+      refresh_token: 'test-refresh-token',
+      expires_at: time + 3600,
+      expires_in: 3600,
+      token_type: 'bearer'
     }
   });
 
-  try {
-    // 1. Navegar até a aplicação
-    await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 10000 });
-    pass('Navegação até http://localhost:5173 concluída');
+  const tables = { questions: [], challenges: [] };
+  let version = 0;
+  await page.route(backend + '/rest/v1/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    const headers = { 'access-control-allow-origin': '*' };
+    if (url.pathname.endsWith('/rpc/claim_quiz_admin_invite')) {
+      return route.fulfill({ json: true, headers });
+    }
+    const table = tables[url.pathname.split('/').at(-1)];
+    assert(table, 'Tabela inesperada no teste do painel');
 
-    // 2. Tela Welcome - verificar título e visual
-    const welcomeTitle = await page.locator('h1').first().textContent();
-    const welcomeSubtitle = await page.locator('h2').first().textContent();
-    if (welcomeTitle && welcomeTitle.includes('Encontro')) {
-      pass(`Tela Welcome: título principal encontrado ("${welcomeTitle.trim()}")`);
+    if (method === 'GET') {
+      return route.fulfill({ json: table, headers: {
+        ...headers,
+        'content-range': table.length === 0 ? '*/0' : '0-' + (table.length - 1) + '/' + table.length
+      } });
+    }
+    if (method === 'POST') {
+      const row = { ...request.postDataJSON(), id: randomUUID(), updated_at: 'test-' + (++version), published_at: null };
+      if (row.status === 'published') row.published_at = row.updated_at;
+      table.push(row);
+      return route.fulfill({ json: { id: row.id }, headers });
+    }
+    const rowIndex = table.findIndex(row => 'eq.' + row.id === url.searchParams.get('id')
+      && 'eq.' + row.updated_at === url.searchParams.get('updated_at'));
+    assert(rowIndex >= 0, 'O painel deve enviar o ID e a versão que está editando');
+    const row = table[rowIndex];
+    if (method === 'PATCH') {
+      Object.assign(row, request.postDataJSON(), { updated_at: 'test-' + (++version) });
+      if (row.status === 'published') row.published_at ??= row.updated_at;
     } else {
-      fail('Tela Welcome: título principal esperado não encontrado', `encontrado: ${welcomeTitle}`);
+      assert.equal(method, 'DELETE');
+      assert.equal(row.status, 'draft');
+      table.splice(rowIndex, 1);
     }
-
-    const hasPixelArtCss = await page.evaluate(() => {
-      const el = document.querySelector('.welcomeContainer');
-      if (!el) return false;
-      const style = getComputedStyle(el);
-      return style.background.includes('gradient') || style.backgroundColor;
-    });
-    if (hasPixelArtCss) {
-      note('Tela Welcome: layout com gradiente/fundo escuro (tema pixel art)');
-    }
-
-    const startBtn = page.locator('button:has-text("INICIAR")');
-    if (await startBtn.isVisible()) {
-      pass('Tela Welcome: botão "INICIAR QUIZ" encontrado');
-    } else {
-      fail('Tela Welcome: botão "INICIAR QUIZ" não encontrado');
-    }
-
-    // 3. Clicar no botão para ir à Home
-    await startBtn.click();
-    await page.waitForTimeout(500);
-
-    // 4. Home - verificar seleção de quiz e botão de desafios
-    const homeTitle = await page.locator('h1').first().textContent();
-    if (homeTitle && homeTitle.includes('Encontro')) {
-      pass('Tela Home: título encontrado');
-    }
-
-    const hasCategorySection = await page.locator('text=Selecione a Categoria').isVisible();
-    const hasLevelSection = await page.locator('text=Selecione o Nível').isVisible();
-    if (hasCategorySection && hasLevelSection) {
-      pass('Tela Home: seções de quiz (Categoria e Nível) presentes');
-    } else {
-      fail('Tela Home: seções de quiz incompletas', `Categoria: ${hasCategorySection}, Nível: ${hasLevelSection}`);
-    }
-
-    const challengeBtn = page.locator('button:has-text("Modo Desafios")');
-    if (await challengeBtn.isVisible()) {
-      pass('Tela Home: botão "Ir para Modo Desafios" encontrado');
-    } else {
-      fail('Tela Home: botão de Modo Desafios não encontrado');
-    }
-
-    // Verificar que não há seção mista de desafios no meio da seleção de quiz
-    const challengeSectionCount = await page.locator('h2:has-text("Desafio")').count();
-    if (challengeSectionCount === 0) {
-      pass('Tela Home: sem seção "Modo Desafios" misturada na seleção de quiz');
-    } else {
-      note('Tela Home: possível mistura de seções de desafios');
-    }
-
-    // 5. Ir para ChallengeSelection
-    await challengeBtn.click();
-    await page.waitForTimeout(500);
-
-    const challengeSelectionTitle = await page.locator('h1').first().textContent();
-    if (challengeSelectionTitle && challengeSelectionTitle.includes('Modo Desafios')) {
-      pass('ChallengeSelection: título "Modo Desafios" encontrado');
-    } else {
-      fail('ChallengeSelection: título esperado não encontrado', `encontrado: ${challengeSelectionTitle}`);
-    }
-
-    const emojiBtn = page.locator('button:has-text("Desafios da Bíblia em Emoji")');
-    const hinosBtn = page.locator('button:has-text("Desafios de Hinos")');
-    const backBtn = page.locator('button:has-text("Voltar para Home")');
-
-    if (await emojiBtn.isVisible()) pass('ChallengeSelection: botão Emoji encontrado');
-    else fail('ChallengeSelection: botão Emoji não encontrado');
-    if (await hinosBtn.isVisible()) pass('ChallengeSelection: botão Hinos encontrado');
-    else fail('ChallengeSelection: botão Hinos não encontrado');
-    if (await backBtn.isVisible()) pass('ChallengeSelection: botão Voltar encontrado');
-    else fail('ChallengeSelection: botão Voltar não encontrado');
-
-    // 6. Fluxo Emoji: clicar em Emoji
-    await emojiBtn.click();
-    await page.waitForTimeout(500);
-
-    const emojiContainer = page.locator('span:has-text("Emoji Bíblia")');
-    const challengePrompt = page.locator('.promptEmoji, .promptText');
-    if (await emojiContainer.isVisible() || await challengePrompt.isVisible()) {
-      pass('ChallengeContainer (Emoji): tela de desafio carregada');
-    } else {
-      fail('ChallengeContainer (Emoji): tela não carregou corretamente');
-    }
-
-    const exitBtn = page.locator('button:has-text("Sair")');
-    if (await exitBtn.isVisible()) {
-      pass('ChallengeContainer: botão Sair encontrado');
-      await exitBtn.click();
-      await page.waitForTimeout(500);
-    } else {
-      fail('ChallengeContainer: botão Sair não encontrado');
-    }
-
-    // O exit atual vai para welcome, não para ChallengeSelection. Verificar fluxo.
-    const afterExit = await page.locator('h1').first().textContent();
-    if (afterExit && afterExit.includes('Encontro')) {
-      note('Após Sair: voltou para Welcome (comportamento conforme App.tsx handleExitChallenge)');
-    }
-
-    // 7. Ir novamente para ChallengeSelection e testar Hinos
-    await page.locator('button:has-text("INICIAR")').click();
-    await page.waitForTimeout(300);
-    await page.locator('button:has-text("Modo Desafios")').click();
-    await page.waitForTimeout(300);
-    await hinosBtn.click();
-    await page.waitForTimeout(500);
-
-    const hinosBadge = page.locator('span:has-text("Hinos")');
-    if (await hinosBadge.isVisible()) {
-      pass('ChallengeContainer (Hinos): tela de desafio de hinos carregada');
-    } else {
-      fail('ChallengeContainer (Hinos): tela não carregou corretamente');
-    }
-
-    await page.locator('button:has-text("Sair")').click();
-    await page.waitForTimeout(300);
-
-    // 8. Fluxo Quiz normal: Home -> selecionar categoria + nível -> iniciar
-    await page.locator('button:has-text("INICIAR")').click();
-    await page.waitForTimeout(300);
-
-    await page.locator('button:has-text("Bíblia")').first().click();
-    await page.waitForTimeout(150);
-    await page.locator('button:has-text("Fácil")').first().click();
-    await page.waitForTimeout(150);
-
-    const startQuizBtn = page.locator('button:has-text("Iniciar Quiz")');
-    await startQuizBtn.click();
-    await page.waitForTimeout(500);
-
-    const quizContainer = page.locator('.questionCard, .progressBar, [class*="Quiz"]');
-    const hasQuestion = await page.locator('text=/pergunta|Pergunta|\\?/').first().isVisible().catch(() => false);
-    if (await quizContainer.first().isVisible().catch(() => false) || hasQuestion) {
-      pass('QuizContainer: quiz normal iniciado corretamente');
-    } else {
-      const body = await page.locator('body').textContent();
-      if (body.includes('Nenhuma pergunta') || body.includes('pergunta')) {
-        pass('QuizContainer: quiz aberto (pode ter mensagem de sem perguntas)');
-      } else {
-        fail('QuizContainer: quiz não abriu corretamente');
-      }
-    }
-
-    // Verificar erros do console
-    if (consoleErrors.length > 0) {
-      fail('Erros no console durante os testes', consoleErrors.join('; '));
-    }
-  } catch (err) {
-    fail('Erro durante execução', err.message);
-  } finally {
-    await browser.close();
-  }
-
-  // Resumo final
-  console.log('\n========== RESUMO ==========');
-  console.log(`Passou: ${results.passed.length}`);
-  console.log(`Falhou: ${results.failed.length}`);
-  console.log(`Notas visuais: ${results.visualNotes.length}`);
-  if (results.failed.length > 0) {
-    console.log('\nProblemas encontrados:');
-    results.failed.forEach((f) => console.log(`  - ${f.msg}${f.detail ? ` (${f.detail})` : ''}`));
-  }
-  process.exit(results.failed.length > 0 ? 1 : 0);
+    return route.fulfill({ json: { id: row.id }, headers });
+  });
+  return tables;
 }
 
-main();
+try {
+  await check('rodada remota completa, pontuação, resultado e reinício', async (page, button) => {
+    await openQuiz(page, button);
+    const progress = page.getByRole('progressbar', { name: 'Progresso do quiz' });
+    await progress.waitFor();
+    const total = Number(await progress.getAttribute('aria-valuemax'));
+    assert(total > 0);
+    assert(await button('Confirmar Resposta').isDisabled());
+    let correct = 0;
+    for (let index = 0; index < total; index++) {
+      await page.getByRole('group', { name: 'Alternativas' }).getByRole('button').first().click();
+      await button('Confirmar Resposta').click();
+      const next = button(index + 1 === total ? 'Ver Resultados' : 'Próxima Pergunta');
+      await next.waitFor();
+      const feedback = await page.getByRole('status').textContent();
+      if (feedback.startsWith('Resposta correta.')) correct++;
+      assert(await page.getByText('Pontos: ' + correct * 10, { exact: true }).isVisible());
+      await next.click();
+    }
+    await page.getByRole('heading', { name: 'Quiz Finalizado!' }).waitFor();
+    assert(await page.getByText(correct + ' / ' + total, { exact: true }).isVisible());
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.quiz_answered_v2).length), total);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+    await button('Reiniciar Quiz').click();
+    await progress.waitFor();
+    assert.equal(await progress.getAttribute('aria-valuenow'), '1');
+  });
+
+  await check('três modos remotos, revelação, saída sem concluir e avanço', async (page, button) => {
+    await page.goto(baseUrl);
+    for (const mode of [/Desafios da Bíblia em Emoji/, /Desafios de Hinos/, /Mímica Bíblica/]) {
+      const select = async () => {
+        await button('MODO DESAFIOS').click();
+        await button(mode).click();
+        await page.getByRole('progressbar', { name: 'Progresso dos desafios' }).waitFor();
+      };
+      await select();
+      await button('Mostrar resposta').click();
+      await page.getByRole('status').filter({ hasText: 'Resposta / Dica' }).waitFor();
+      const previous = await page.evaluate(() => localStorage.quiz_challenges_v2);
+      await button('Sair').click();
+      assert.equal(await page.evaluate(() => localStorage.quiz_challenges_v2), previous);
+      await select();
+      await button('Mostrar resposta').click();
+      await button('Concluir e avançar').waitFor();
+      await button('Concluir e avançar').click();
+      assert.equal(await page.getByRole('progressbar', { name: 'Progresso dos desafios' }).getAttribute('aria-valuenow'), '2');
+      await button('Sair').click();
+    }
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.quiz_challenges_v2).length), 3);
+  });
+
+  await check('acesso direto ao painel apresenta o login', async page => {
+    await page.goto(baseUrl + '/admin');
+    await page.getByRole('heading', { name: 'Entrar no painel' }).waitFor();
+    assert(await page.getByRole('textbox', { name: 'E-mail' }).isVisible());
+  });
+
+  await check('cadastro, edição, publicação, arquivamento e exclusão na interface com API simulada', async (page, button) => {
+    const rows = await mockAdmin(page);
+    await page.goto(baseUrl + '/admin');
+    await button('Nova pergunta').click();
+    await page.getByLabel('Enunciado').fill('Qual alternativa representa a nota Dó?');
+    for (const [letter, option] of Object.entries({ A: 'Dó', B: 'Ré', C: 'Mi', D: 'Fá' })) {
+      await page.getByLabel('Alternativa ' + letter, { exact: true }).fill(option);
+    }
+    await page.getByLabel('Explicação').fill('A primeira alternativa representa a nota Dó.');
+    await page.getByLabel('Publicação').selectOption('published');
+    await button('Salvar').click();
+    await button(/Editar Qual alternativa/).click();
+    await page.getByLabel('Publicação').selectOption('archived');
+    await button('Salvar').click();
+    await page.getByText('Bíblia · Fácil · Arquivado', { exact: true }).waitFor();
+    assert.equal(rows.questions[0].status, 'archived');
+
+    await button('Desafios').click();
+    await button('Novo desafio').click();
+    await page.getByLabel('Enunciado').fill('Represente um personagem.');
+    await page.getByLabel('Resposta ou dica').fill('Personagem fictício.');
+    await button('Salvar').click();
+    await button(/Editar Represente/).click();
+    await page.getByLabel('Resposta ou dica').fill('Dica atualizada.');
+    await button('Salvar').click();
+    await button(/Excluir Represente/).waitFor();
+    assert.equal(rows.challenges[0].answer, 'Dica atualizada.');
+    page.once('dialog', dialog => dialog.accept());
+    await button(/Excluir Represente/).click();
+    await page.getByText('Nenhum item encontrado.', { exact: true }).waitFor();
+    assert.equal(rows.challenges.length, 0);
+  });
+} finally {
+  await browser.close();
+}

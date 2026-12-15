@@ -1,5 +1,6 @@
 import React from 'react';
 import styles from '../styles/HomeScreen.module.css';
+import type { ChallengeType } from '../lib/database.types';
 import {
   BiblicalCross,
   MusicalClef,
@@ -12,7 +13,7 @@ import {
 } from './Illustrations';
 
 interface ChallengeSelectionScreenProps {
-  onStartChallenge: (type: 'emoji' | 'hino' | 'mimica') => void;
+  onStartChallenge: (type: ChallengeType) => void;
   onBackToHome: () => void;
 }
 

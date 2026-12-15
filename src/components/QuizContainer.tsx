@@ -1,14 +1,13 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { questions, Question } from '../data/questions';
-import { getAvailableQuestions, markQuestionAsAnswered } from '../utils/questionTracker';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Category, Level, PublicQuestion } from '../lib/database.types';
+import { checkQuestion, errorText, getQuestions, isContentChanged, type QuestionFeedback } from '../lib/publicCatalog';
+import { acknowledgeLegacyQuestionHistory, hasLegacyQuestionHistory, recordProgress } from '../utils/progress';
+import { CatalogNotice, CatalogRound } from './CatalogRound';
 import ProgressBar from './ProgressBar';
 import QuestionCard from './QuestionCard';
 import OptionButton from './OptionButton';
 import ResultScreen from './ResultScreen';
 import styles from '../styles/QuizContainer.module.css';
-
-type Category = 'Bíblia' | 'Música';
-type Level = 'Fácil' | 'Médio' | 'Difícil' | 'Mistas';
 
 interface QuizContainerProps {
   category: Category;
@@ -16,186 +15,130 @@ interface QuizContainerProps {
   onExit: () => void;
 }
 
-const QuizContainer: React.FC<QuizContainerProps> = ({ category, level, onExit }) => {
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+export default function QuizContainer({ category, level, onExit }: QuizContainerProps) {
+  const load = useCallback((signal: AbortSignal) => getQuestions(category, level, signal), [category, level]);
+  const [legacyNotice, setLegacyNotice] = useState(hasLegacyQuestionHistory);
+
+  if (legacyNotice) {
+    return (
+      <CatalogNotice title="O catálogo do quiz mudou" onExit={onExit}>
+        <p>Seu histórico anterior foi guardado. As perguntas agora usam novos identificadores e esta versão começa com um novo histórico.</p>
+        <button className={styles.submitBtn} onClick={() => {
+          acknowledgeLegacyQuestionHistory();
+          setLegacyNotice(false);
+        }}>Começar novo histórico</button>
+      </CatalogNotice>
+    );
+  }
+
+  return (
+    <CatalogRound mode="questions" empty="Nenhuma pergunta publicada para este filtro" load={load} onExit={onExit}>
+      {(items, resetItems, reload) => (
+        <QuizRound items={items} resetItems={resetItems} onExit={onExit} onRestart={reload} />
+      )}
+    </CatalogRound>
+  );
+}
+
+function QuizRound({ items, resetItems, onExit, onRestart }: {
+  items: PublicQuestion[];
+  resetItems: PublicQuestion[];
+  onExit: () => void;
+  onRestart: () => void;
+}) {
+  const [currentIndex, setCurrentIndex] = useState(0);
   const [score, setScore] = useState(0);
-  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
-  const [showFeedback, setShowFeedback] = useState(false);
-  const [isCorrect, setIsCorrect] = useState(false);
-  const [isQuizFinished, setIsQuizFinished] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [selectedAnswer, setSelectedAnswer] = useState<number>();
+  const [feedback, setFeedback] = useState<QuestionFeedback>();
+  const [error, setError] = useState<{ message: string; changed: boolean }>();
+  const [checking, setChecking] = useState(false);
+  const request = useRef<AbortController>();
 
-  // Filtrar perguntas disponíveis baseado na categoria, nível e perguntas já respondidas
-  // refreshKey é usado para forçar recálculo quando necessário
-  const availableQuestions = useMemo(() => {
-    return getAvailableQuestions(questions, category, level);
-  }, [category, level, refreshKey]);
+  useEffect(() => () => request.current?.abort(), []);
 
-  // Ajustar índice se necessário (caso a lista de perguntas mude)
-  useEffect(() => {
-    if (currentQuestionIndex >= availableQuestions.length && availableQuestions.length > 0) {
-      setCurrentQuestionIndex(0);
-    }
-  }, [availableQuestions.length, currentQuestionIndex]);
-
-  const currentQuestion: Question | undefined = availableQuestions[currentQuestionIndex];
-  const totalQuestions = availableQuestions.length;
-
-  const handleOptionClick = (index: number) => {
-    if (showFeedback) return; // Não permite mudar resposta após confirmar
-    setSelectedAnswer(index);
-  };
-
-  const handleConfirm = () => {
-    if (selectedAnswer === null) return;
-
-    const correct = selectedAnswer === currentQuestion.correctAnswer;
-    setIsCorrect(correct);
-    setShowFeedback(true);
-
-    // Marcar pergunta como respondida (rastreamento global)
-    markQuestionAsAnswered(currentQuestion.id);
-
-    if (correct) {
-      setScore(prev => prev + 10); // 10 pontos por resposta correta
-    }
-  };
-
-  const handleNext = () => {
-    if (currentQuestionIndex + 1 >= totalQuestions) {
-      setIsQuizFinished(true);
-    } else {
-      setCurrentQuestionIndex(prev => prev + 1);
-      setSelectedAnswer(null);
-      setShowFeedback(false);
-      setIsCorrect(false);
-    }
-  };
-
-  const handleRestart = () => {
-    // Forçar recálculo das perguntas disponíveis
-    setRefreshKey(prev => prev + 1);
-    setCurrentQuestionIndex(0);
-    setScore(0);
-    setSelectedAnswer(null);
-    setShowFeedback(false);
-    setIsCorrect(false);
-    setIsQuizFinished(false);
-  };
-
-  // Recarregar perguntas quando o componente montar ou quando category/level mudarem
-  useEffect(() => {
-    setRefreshKey(prev => prev + 1);
-    setCurrentQuestionIndex(0);
-    setScore(0);
-    setSelectedAnswer(null);
-    setShowFeedback(false);
-    setIsCorrect(false);
-    setIsQuizFinished(false);
-  }, [category, level]);
-
-  if (isQuizFinished) {
-    return (
-      <ResultScreen
-        score={score}
-        totalQuestions={totalQuestions}
-        onRestart={handleRestart}
-        onBackToHome={onExit}
-      />
-    );
+  const currentQuestion = items[currentIndex];
+  if (!currentQuestion) {
+    return <ResultScreen score={score} totalQuestions={items.length} onRestart={onRestart} onBackToHome={onExit} />;
   }
 
-  // Se não houver perguntas disponíveis ou pergunta atual não existir, mostrar mensagem
-  if (totalQuestions === 0 || !currentQuestion) {
-    return (
-      <div className={styles.quizContainer}>
-        <div style={{ textAlign: 'center', padding: '40px 20px' }}>
-          <h2 style={{ color: 'var(--text-light)', marginBottom: '16px' }}>
-            Nenhuma pergunta disponível
-          </h2>
-          <p style={{ color: 'var(--text-muted)', marginBottom: '24px' }}>
-            Não há perguntas disponíveis para esta combinação de categoria e nível.
-          </p>
-          <button className={styles.submitBtn} onClick={onExit}>
-            Voltar para Home
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const confirm = async () => {
+    if (selectedAnswer === undefined || request.current || feedback) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setChecking(true);
+    setError(undefined);
+    try {
+      const result = await checkQuestion(currentQuestion, selectedAnswer, controller.signal);
+      if (controller.signal.aborted) return;
+      setFeedback(result);
+      if (result.correct) setScore(value => value + 10);
+      recordProgress('questions', currentQuestion.id, currentIndex === 0 ? resetItems : []);
+    } catch (reason) {
+      if (!controller.signal.aborted) setError({ message: errorText(reason), changed: isContentChanged(reason) });
+    } finally {
+      request.current = undefined;
+      if (!controller.signal.aborted) setChecking(false);
+    }
+  };
 
-  const letters = ['A', 'B', 'C', 'D'];
+  const next = () => {
+    setCurrentIndex(value => value + 1);
+    setSelectedAnswer(undefined);
+    setFeedback(undefined);
+    setError(undefined);
+  };
+
+  const lastQuestion = currentIndex + 1 === items.length;
+  let actionLabel = 'Confirmar Resposta';
+  let action: () => void = confirm;
+  if (checking) actionLabel = 'Conferindo resposta…';
+  if (feedback) {
+    action = next;
+    actionLabel = lastQuestion ? 'Ver Resultados' : 'Próxima Pergunta';
+  }
+  if (error?.changed) {
+    action = onRestart;
+    actionLabel = 'Atualizar rodada';
+  }
 
   return (
     <div className={styles.quizContainer}>
       <header className={styles.header}>
         <span className={styles.categoryBadge}>{currentQuestion.category}</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div className={styles.headerActions}>
           <div className={styles.scoreDisplay}>Pontos: {score}</div>
-          <button
-            className={styles.exitBtn}
-            onClick={onExit}
-            title="Sair do quiz"
-          >
-            Sair
-          </button>
+          <button className={styles.exitBtn} onClick={onExit}>Sair</button>
         </div>
       </header>
-
-      <ProgressBar current={currentQuestionIndex + 1} total={totalQuestions} />
-
+      <ProgressBar current={currentIndex + 1} total={items.length} label="Progresso do quiz" />
       <main>
-        <QuestionCard
-          question={currentQuestion}
-          questionNumber={currentQuestionIndex + 1}
-          totalQuestions={totalQuestions}
-        />
-
-        <div className={styles.optionsGrid}>
-          {currentQuestion.options.map((option, index) => {
-            const isSelected = selectedAnswer === index;
-            const isCorrectOption = showFeedback && index === currentQuestion.correctAnswer;
-            const isWrongOption = showFeedback && isSelected && !isCorrect;
-
-            return (
-              <OptionButton
-                key={index}
-                option={option}
-                letter={letters[index]}
-                isSelected={isSelected}
-                isCorrect={isCorrectOption}
-                isWrong={isWrongOption}
-                onClick={() => handleOptionClick(index)}
-                disabled={showFeedback}
-              />
-            );
-          })}
+        <QuestionCard question={currentQuestion} questionNumber={currentIndex + 1} totalQuestions={items.length} />
+        <div className={styles.optionsGrid} role="group" aria-label="Alternativas">
+          {currentQuestion.options.map((option, index) => (
+            <OptionButton
+              key={index}
+              option={option}
+              letter={'ABCD'[index]}
+              isSelected={selectedAnswer === index}
+              isCorrect={feedback?.correctIndex === index}
+              isWrong={Boolean(feedback && selectedAnswer === index && !feedback.correct)}
+              onClick={() => setSelectedAnswer(index)}
+              disabled={checking || Boolean(feedback) || Boolean(error?.changed)}
+            />
+          ))}
         </div>
-
-        {showFeedback && (
-          <div className={styles.explanation}>
-            <strong>Explicação:</strong> {currentQuestion.explanation}
+        {feedback && (
+          <div className={styles.explanation} role="status">
+            <strong>{feedback.correct ? 'Resposta correta. ' : 'Resposta incorreta. '}</strong>{feedback.explanation}
           </div>
         )}
+        {error && <p className={styles.requestError} role="alert">{error.message}</p>}
       </main>
-
       <footer className={styles.footer}>
-        <button
-          className={styles.submitBtn}
-          onClick={showFeedback ? handleNext : handleConfirm}
-          disabled={!showFeedback && selectedAnswer === null}
-          style={{
-            opacity: (!showFeedback && selectedAnswer === null) ? 0.5 : 1,
-            cursor: (!showFeedback && selectedAnswer === null) ? 'not-allowed' : 'pointer'
-          }}
-        >
-          {showFeedback 
-            ? (currentQuestionIndex + 1 >= totalQuestions ? 'Ver Resultados' : 'Próxima Pergunta')
-            : 'Confirmar Resposta'}
+        <button className={styles.submitBtn} onClick={action} disabled={checking || (!error?.changed && selectedAnswer === undefined)}>
+          {actionLabel}
         </button>
       </footer>
     </div>
   );
-};
-
-export default QuizContainer;
+}
